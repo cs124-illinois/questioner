@@ -9,7 +9,7 @@
     },
     "mongodb": {
       "name": "@cs124/questioner-mongodb",
-      "version": "2025.8.3",
+      "version": "2026.11.0",
       "devDependencies": {
         "@eslint/js": "9.13.0",
         "@typescript-eslint/eslint-plugin": "8.38.0",
@@ -26,16 +26,16 @@
         "typescript": "5.8.3",
       },
       "peerDependencies": {
-        "@cs124/questioner-types": "2025.8.3",
+        "@cs124/questioner-types": "2026.11.0",
         "mongodb": ">=6",
       },
     },
     "output": {
       "name": "@cs124/questioner-output",
-      "version": "2025.8.3",
+      "version": "2026.11.0",
       "dependencies": {
         "@cs124/jeed-types": "2025.7.1",
-        "@cs124/questioner-types": "2025.8.3",
+        "@cs124/questioner-types": "2026.11.0",
         "capitalize": "2.0.4",
         "indent-string": "4.0.0",
       },
@@ -58,7 +58,7 @@
     },
     "types": {
       "name": "@cs124/questioner-types",
-      "version": "2025.8.3",
+      "version": "2026.11.0",
       "dependencies": {
         "@cs124/jeed-types": "2025.7.1",
       },
