@@ -21,13 +21,24 @@ Questioner is an educational testing/validation framework for programming questi
 **TypeScript/JavaScript (js/ directory):**
 ```bash
 cd js
-npm install           # Install all workspace dependencies
-npm run build         # Build TypeScript packages
-npm run check         # Run linting, type checking, and build
-npm run prettier      # Format code
-npm run eslint        # Lint code
-npm run tsc           # Type check without emitting
+bun install           # Install all workspace dependencies
+cd <package>          # types, output or mongodb; the scripts are per package
+bun run build         # Build the package
+bun run check         # Run depcheck, prettier, eslint, type checking, and build
+bun run prettier      # Format code
+bun run eslint        # Lint code
+bun run tsc           # Type check without emitting
 ```
+
+The three packages (`@cs124/questioner-types`, `-output`, `-mongodb`) are versioned and published
+together. Bump `version` in all three, and the `@cs124/questioner-types` references in the other
+two, then publish `types` first, since the others name it: `bun publish --otp <code>` in each
+package directory.
+
+`@cs124/questioner-mongodb` takes `mongodb` as a peer dependency, so it uses its consumer's driver.
+Do not add `mongodb` to its own dependencies or devDependencies: Bun installs a `file:` dependency's
+devDependencies too, and a second driver copy makes the consumer's `Collection` fail to type-check
+against the package's. The workspace root's devDependency is what builds it.
 
 ### Publishing
 
@@ -62,7 +73,7 @@ The project follows a multi-module structure:
   - MongoDB integration for data storage
   - Dockerized deployment
 
-- **js/**: TypeScript packages using Yarn workspaces
+- **js/**: TypeScript packages using Bun workspaces
   - types: Shared TypeScript definitions
   - output: Output formatting utilities
   - mongodb: Database integration
@@ -71,7 +82,7 @@ The project follows a multi-module structure:
 
 - **Serialization**: Moshi for JSON serialization with Kotlin data classes
 - **Testing**: Kotest framework with JUnit Platform
-- **Monorepo**: NPM workspaces for JavaScript packages
+- **Monorepo**: Bun workspaces for JavaScript packages
 - **Containerization**: Docker for server components
 - **JVM Settings**: Uses Java 21 with preview features enabled for testing
 

@@ -3,7 +3,10 @@
   "type": "module",
   "workspaces": [
     "output",
-    "types", 
+    "types",
     "mongodb"
-  ]
+  ],
+  "devDependencies": {
+    "mongodb": "7.7.0"
+  }
 }
