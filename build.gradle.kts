@@ -14,7 +14,7 @@ plugins {
 }
 allprojects {
     group = "org.cs124.questioner"
-    version = "2026.11.2"
+    version = "2026.12.0"
 }
 subprojects {
     tasks.withType<KotlinCompile> {
