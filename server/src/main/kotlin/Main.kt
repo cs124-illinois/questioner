@@ -196,11 +196,39 @@ fun Application.questioner(
     }
 }
 
+/**
+ * Loads the warm question, or returns null and logs why not. A lookup failure says nothing about
+ * whether this server can grade: submissions find their questions by content hash, not by path.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal fun loadWarmQuestion(
+    path: String,
+    collection: MongoCollection<BsonDocument> = questionerCollection,
+): Question? = try {
+    getQuestionByPath(path, collection)?.apply {
+        check(published.languages.contains(Language.java)) { "Warm question $path should support Java" }
+        check(published.languages.contains(Language.kotlin)) { "Warm question $path should support Kotlin" }
+    } ?: error("Warm question $path not found")
+} catch (e: Exception) {
+    logger.error { "Couldn't load warm question $path: $e" }
+    null
+}
+
+private var lastWarmQuestion: Question? = null
+
+/**
+ * The heartbeat restarts the server when this throws, so only a warm-up that fails should throw.
+ * When the warm question can't be loaded, warm with the last one that could, or skip until one
+ * loads: restarting would not fix the data, and on 2026-12-07 a duplicate warm question restarted
+ * every backend in a loop while nothing was graded.
+ */
 suspend fun doWarm() {
-    val question = getQuestionByPath(warmQuestion)?.apply {
-        check(published.languages.contains(Language.java)) { "Warm question should support Java" }
-        check(published.languages.contains(Language.kotlin)) { "Warm question should support Kotlin" }
-    } ?: error("Warm question should exist")
+    val question = loadWarmQuestion(warmQuestion)?.also { lastWarmQuestion = it }
+        ?: lastWarmQuestion?.also { logger.warn { "Warming with the last warm question that loaded" } }
+    if (question == null) {
+        logger.error { "Skipping warm-up: warm question $warmQuestion has not loaded yet" }
+        return
+    }
     warm(question)
 }
 
@@ -279,7 +307,7 @@ fun main(@Suppress("unused") unused: Array<String>) {
             try {
                 runBlocking { doWarm() }
             } catch (e: Exception) {
-                logger.error("Questioner heartbeat failed: $e. Restarting.")
+                logger.error("Questioner warm-up failed: $e. Restarting.")
                 exitProcess(-1)
             }
             System.getenv("DUMP_AFTER_HEARTBEAT")?.also {

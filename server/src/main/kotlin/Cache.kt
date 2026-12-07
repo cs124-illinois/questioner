@@ -22,19 +22,30 @@ internal val questionCache: Cache<String, Question?> =
 
 internal fun getStats() = CacheStats(questionCache.stats())
 
+/**
+ * The publisher keeps one latest row per path, author and version, and marks the newest version's
+ * latestVersion. So a path with several published versions has several latest rows, and only
+ * latestVersion picks one, as @cs124/questioner-mongodb's getQuestion does. Filtering on latest
+ * alone found two hello-world rows once it gained a second version (2026-12-07), and the warm-up
+ * that loads it put every backend into a restart loop.
+ */
 internal fun getQuestionByPath(
     path: String,
     collection: MongoCollection<BsonDocument> = questionerCollection,
 ): Question? {
     val results = collection.find(
-        Filters.and(Filters.eq("published.path", path), Filters.eq("latest", true)),
+        Filters.and(
+            Filters.eq("published.path", path),
+            Filters.eq("latest", true),
+            Filters.eq("latestVersion", true),
+        ),
     ).sort(Sorts.descending("updated")).toList()
 
     if (results.isEmpty()) {
         logger.debug { "Question not found by path: $path" }
         return null
     }
-    check(results.size == 1) { "Found multiple path matches for: $path" }
+    check(results.size == 1) { "Found ${results.size} latest-version rows for path: $path" }
     return json.decodeFromString<Question>(results.first().toJson()).also { question ->
         question.warm()
     }

@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import edu.illinois.cs.cs125.questioner.lib.Language
 import edu.illinois.cs.cs125.questioner.lib.serialization.json
 import edu.illinois.cs.cs125.questioner.lib.server.Submission
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -14,7 +15,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.encodeToString
+import org.bson.BsonBoolean
 import org.bson.BsonDocument
+import org.bson.BsonString
 import org.testcontainers.mongodb.MongoDBContainer
 
 class TestMongoIntegration :
@@ -37,7 +40,8 @@ class TestMongoIntegration :
             val questions = Loader.questions.values
             questions.forEach { question ->
                 val bsonDoc = BsonDocument.parse(json.encodeToString(question))
-                bsonDoc.append("latest", org.bson.BsonBoolean(true))
+                bsonDoc.append("latest", BsonBoolean(true))
+                bsonDoc.append("latestVersion", BsonBoolean(true))
                 collection.insertOne(bsonDoc)
             }
 
@@ -45,6 +49,48 @@ class TestMongoIntegration :
             val question = getQuestionByPath("add-one", collection)
             question.shouldNotBeNull()
             question.published.path shouldBe "add-one"
+        }
+
+        "should load the latest version when several versions of a path are marked latest" {
+            val connectionString = "${mongoContainer.connectionString}/questioner"
+            val collection = createMongoCollection(connectionString, "questions_versions")
+
+            // The publisher keeps one latest row per path, author and version, and marks only the
+            // newest version's row latestVersion, as production held hello-world on 2026-12-07.
+            val question = Loader.getByPath("add-one") ?: error("add-one question should exist")
+            fun row(version: String, latestVersion: Boolean) = BsonDocument.parse(json.encodeToString(question)).apply {
+                getDocument("published").put("version", BsonString(version))
+                append("latest", BsonBoolean(true))
+                append("latestVersion", BsonBoolean(latestVersion))
+            }
+            collection.insertOne(row("2020.6.0", latestVersion = false))
+            collection.insertOne(row("2026.12.0", latestVersion = true))
+
+            val loaded = getQuestionByPath("add-one", collection)
+            loaded.shouldNotBeNull()
+            loaded.published.version shouldBe "2026.12.0"
+            loadWarmQuestion("add-one", collection).shouldNotBeNull().published.version shouldBe "2026.12.0"
+        }
+
+        "a warm question that cannot be loaded should not throw" {
+            val connectionString = "${mongoContainer.connectionString}/questioner"
+            val collection = createMongoCollection(connectionString, "questions_broken")
+
+            // Two latest-version rows is bad data, but grading does not depend on it, so the warm-up
+            // logs it rather than taking the server down.
+            val question = Loader.getByPath("add-one") ?: error("add-one question should exist")
+            repeat(2) {
+                collection.insertOne(
+                    BsonDocument.parse(json.encodeToString(question)).apply {
+                        append("latest", BsonBoolean(true))
+                        append("latestVersion", BsonBoolean(true))
+                    },
+                )
+            }
+
+            shouldThrow<IllegalStateException> { getQuestionByPath("add-one", collection) }
+            loadWarmQuestion("add-one", collection) shouldBe null
+            loadWarmQuestion("non-existent-path", collection) shouldBe null
         }
 
         "should return null for non-existent question path" {
@@ -62,7 +108,7 @@ class TestMongoIntegration :
             // Load test questions into MongoDB
             val testQuestion = Loader.questions.values.first()
             val bsonDoc = BsonDocument.parse(json.encodeToString(testQuestion))
-            bsonDoc.append("latest", org.bson.BsonBoolean(true))
+            bsonDoc.append("latest", BsonBoolean(true))
             collection.insertOne(bsonDoc)
 
             // Clear the cache to ensure we hit MongoDB
@@ -90,7 +136,7 @@ class TestMongoIntegration :
             val testQuestion = Loader.getByPath("add-one")
                 ?: error("add-one question should exist for testing")
             val bsonDoc = BsonDocument.parse(json.encodeToString(testQuestion))
-            bsonDoc.append("latest", org.bson.BsonBoolean(true))
+            bsonDoc.append("latest", BsonBoolean(true))
             collection.insertOne(bsonDoc)
 
             // Clear the cache to ensure we hit MongoDB
